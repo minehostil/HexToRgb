@@ -37,9 +37,6 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
 .out{margin-top:16px;display:flex;flex-direction:column;gap:8px}
 .out .row input{flex:1}
 [hidden]{display:none!important}
-.tabs{display:flex;gap:6px;background:var(--input);border:1px solid var(--border);border-radius:12px;padding:4px;margin-bottom:16px}
-.tabs a{flex:1;text-align:center;padding:8px 10px;border-radius:9px;color:var(--muted);text-decoration:none;font-size:.9rem}
-.tabs a[aria-current=page]{background:var(--accent);color:#fff}
 .picker{display:flex;gap:10px;height:190px}
 .pad{flex:1;position:relative;border-radius:10px;border:1px solid var(--border);touch-action:none;cursor:crosshair;background:linear-gradient(to bottom,rgba(255,255,255,0),#fff),linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
 .vbar{width:28px;position:relative;border-radius:10px;border:1px solid var(--border);touch-action:none;cursor:pointer}
@@ -50,12 +47,23 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
 .sample{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .sample div{border-radius:10px;border:1px solid var(--border);padding:10px;text-align:center;font-size:1.05rem}
 .use{width:100%;margin-top:14px}
+.stage{height:260px;border-radius:12px;border:1px dashed var(--border);display:flex;align-items:center;justify-content:center;perspective:700px;touch-action:none;cursor:grab;overflow:hidden;user-select:none;-webkit-user-select:none}
+.stage:active{cursor:grabbing}
+.stage.checks{border-style:solid;background-image:linear-gradient(45deg,#8883 25%,transparent 25%),linear-gradient(-45deg,#8883 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#8883 75%),linear-gradient(-45deg,transparent 75%,#8883 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0}
+.scene{position:relative;width:180px;height:180px;transform-style:preserve-3d}
+.scene img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none;image-rendering:pixelated}
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:22px}
+.hdr .sub{margin:0;text-align:left}
+.hdr button{padding:6px 12px}
+#itemBox{margin-top:10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.btns button{flex:1 1 40%}
+.btns button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 </style>
 </head>
 <body>
 <main class="card">
   <h1>Convertidor HEX ↔ RGB</h1>
-  <nav class="tabs"><a href="#convertidor" id="tabConv">Convertidor</a><a href="#paleta" id="tabPal">Paleta</a></nav>
   <section id="viewConv">
   <div class="preview"><div id="swatch"></div></div>
 
@@ -80,9 +88,22 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
     <div class="row"><input type="text" id="outHex" readonly><button class="ghost" data-copy="outHex">Copiar</button></div>
     <div class="row"><input type="text" id="outRgb" readonly><button class="ghost" data-copy="outRgb">Copiar</button></div>
   </div>
+    <div class="hdr"><div class="sub">Previsualización del item</div><button class="ghost" id="bToggle" type="button" aria-expanded="true" aria-controls="itemBox">Ocultar</button></div>
+    <div id="itemBox">
+    <div class="stage" id="stage" role="img" aria-label="Previsualización 3D del item"><div class="scene" id="scene"></div></div>
+    <div style="text-align:center;font-size:.75rem;color:var(--muted);margin-top:6px">Arrastra sobre el item para girarlo</div>
+    <div class="btns">
+      <button class="ghost on" id="bTint" type="button">Teñir con el color</button>
+      <button class="ghost" id="bAuto" type="button">Girar automático</button>
+      <button class="ghost" id="bFlip" type="button">Voltear</button>
+      <button class="ghost" id="bBg" type="button">Fondo de cuadros</button>
+      <button class="ghost" id="bReset" type="button">Restablecer</button>
+    </div>
+    </div>
   </section>
 
   <section id="viewPal" hidden>
+    <button class="ghost" id="palBack" type="button" style="margin-bottom:14px">← Volver al convertidor</button>
     <div class="picker">
       <div class="pad" id="pad"><div class="thumb" id="padThumb"></div></div>
       <div class="vbar" id="vbar"><div class="thumb" id="vThumb"></div></div>
@@ -134,6 +155,7 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
     A.value=st.a;$('alphaVal').textContent=st.a;
     $('outHex').value=hexString();
     $('outRgb').value=rgbString();
+    applyTint();
   }
 
   hex.addEventListener('input',function(){
@@ -167,6 +189,85 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
       }catch(e){inp.select();try{document.execCommand('copy');done()}catch(e2){}}
     });
   });
+
+  // ---- Previsualización del item ----
+  var ITEM='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA70lEQVR42sWTvWoCQRSFP2UtAiooMQtbuWhnFbDJS/jUKfMAJo2d4vqz4ERGsBiLeOXecUwVyKnmzp6fu2dZ+G80AKblIMQPPhabhp4fcTIZZq9DAPZHz/vXOpmW4jQ1YX/0AEyKvkmcloMwKfqGI8hiMcAo78oxiGGv3boTG4PP1YGXzhO9dsuYjPKuEdbfZyrnrcHOndi5ExQmPbly5TzzZW0NFlsnjYe3cX4TSpJsBTBf1ppvS4wT9SvJ+jGaqc8lJpXzSdGvBlqgN3hklMUXumF9Ts13BtdyAsVPeqp9XeDtX4hRPndC6j4W/wkuowB8IqtyWmIAAAAASUVORK5CYII=';
+  var scene=$('scene'),stage=$('stage'),rot={x:-10,y:25,z:0},auto=false,layers=[],tint=true,baseData=null,lastSrc='',tcv=document.createElement('canvas');
+  var N=12,SP=1;
+  for(var li=0;li<N;li++){
+    var im=document.createElement('img');
+    im.alt='';im.draggable=false;im.src=ITEM;layers.push(im);
+    im.style.transform='translateZ('+((li-(N-1)/2)*SP)+'px)';
+    if(li>0&&li<N-1)im.style.filter='brightness(0.72)';
+    scene.appendChild(im);
+  }
+  var LB=80.18;
+  function applyTint(){
+    if(!baseData)return;
+    var src=ITEM;
+    if(tint){
+      var cx=tcv.getContext('2d'),d=cx.createImageData(16,16),b=baseData.data;
+      for(var i=0;i<b.length;i+=4){
+        var k=(0.299*b[i]+0.587*b[i+1]+0.114*b[i+2])/LB;
+        d.data[i]=Math.min(255,Math.round(st.r*k));
+        d.data[i+1]=Math.min(255,Math.round(st.g*k));
+        d.data[i+2]=Math.min(255,Math.round(st.b*k));
+        d.data[i+3]=b[i+3];
+      }
+      cx.putImageData(d,0,0);
+      src=tcv.toDataURL();
+    }
+    if(src===lastSrc)return;
+    lastSrc=src;
+    for(var j=0;j<layers.length;j++)layers[j].src=src;
+  }
+  var baseImg=new Image();
+  baseImg.onload=function(){
+    tcv.width=16;tcv.height=16;
+    var cx=tcv.getContext('2d');
+    cx.drawImage(baseImg,0,0);
+    baseData=cx.getImageData(0,0,16,16);
+    applyTint();
+  };
+  baseImg.src=ITEM;
+  function norm(a){return((a+180)%360+360)%360-180}
+  function applyRot(){
+    scene.style.transform='rotateX('+rot.x+'deg) rotateY('+rot.y+'deg) rotateZ('+rot.z+'deg)';
+  }
+  var drag0=null;
+  stage.addEventListener('pointerdown',function(e){drag0={x:e.clientX,y:e.clientY};stage.setPointerCapture(e.pointerId)});
+  stage.addEventListener('pointermove',function(e){
+    if(!drag0)return;
+    rot.y=norm(rot.y+(e.clientX-drag0.x)*0.6);
+    rot.x=clamp(rot.x-(e.clientY-drag0.y)*0.6,-90,90);
+    drag0={x:e.clientX,y:e.clientY};
+    applyRot();
+  });
+  stage.addEventListener('pointerup',function(){drag0=null});
+  stage.addEventListener('pointercancel',function(){drag0=null});
+  function loop(){
+    if(!auto)return;
+    if(!drag0){rot.y=norm(rot.y+0.8);applyRot()}
+    requestAnimationFrame(loop);
+  }
+  function setAuto(v){
+    auto=v;$('bAuto').classList.toggle('on',v);
+    if(v)requestAnimationFrame(loop);
+  }
+  $('bAuto').addEventListener('click',function(){setAuto(!auto)});
+  $('bFlip').addEventListener('click',function(){rot.y=norm(rot.y+180);applyRot()});
+  $('bBg').addEventListener('click',function(){$('bBg').classList.toggle('on',stage.classList.toggle('checks'))});
+  $('bReset').addEventListener('click',function(){rot={x:-10,y:25,z:0};setAuto(true);applyRot()});
+  $('bTint').addEventListener('click',function(){tint=!tint;$('bTint').classList.toggle('on',tint);applyTint()});
+  $('bToggle').addEventListener('click',function(){
+    var box=$('itemBox'),hide=!box.hidden;
+    box.hidden=hide;
+    if(hide)setAuto(false);
+    $('bToggle').textContent=hide?'Mostrar':'Ocultar';
+    $('bToggle').setAttribute('aria-expanded',hide?'false':'true');
+  });
+  applyRot();
+  setAuto(true);
 
   // ---- Paleta ----
   function hsl2rgb(h,s,l){
@@ -235,12 +336,12 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
     location.hash='convertidor';
   });
 
+  $('palBack').addEventListener('click',function(){location.hash='convertidor'});
+
   function route(){
     var isPal=location.hash==='#paleta';
     $('viewConv').hidden=isPal;
     $('viewPal').hidden=!isPal;
-    if(isPal){$('tabPal').setAttribute('aria-current','page');$('tabConv').removeAttribute('aria-current')}
-    else{$('tabConv').setAttribute('aria-current','page');$('tabPal').removeAttribute('aria-current')}
     if(isPal)pick(hexOf([st.r,st.g,st.b]));
   }
   window.addEventListener('hashchange',route);
