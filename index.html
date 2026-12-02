@@ -67,6 +67,27 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .btns button{flex:1 1 40%}
 .btns button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.gal-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:22px}
+.gal-h .sub{margin:0;text-align:left}
+.gal-h button{padding:6px 12px}
+.dd{position:relative;margin-top:12px}
+.dd-btn{width:100%;display:flex;align-items:center;gap:10px;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:12px 14px;font-size:1rem;text-align:left;font-family:ui-monospace,Menlo,Consolas,monospace}
+.dd-btn:focus-visible{outline:2px solid var(--accent)}
+.dd-btn #ddLabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dd-chev{flex:none;color:var(--muted);transition:transform .2s ease}
+.dd.open .dd-chev{transform:rotate(180deg)}
+.dd-sw{flex:none;width:24px;height:24px;border-radius:7px;border:1px solid var(--border);overflow:hidden;background-color:transparent;background-image:linear-gradient(45deg,#8883 25%,transparent 25%),linear-gradient(-45deg,#8883 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#8883 75%),linear-gradient(-45deg,transparent 75%,#8883 75%);background-size:8px 8px;background-position:0 0,0 4px,4px -4px,-4px 0}
+.dd-sw i{display:block;width:100%;height:100%}
+.dd-list{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:6px;max-height:260px;overflow-y:auto;box-shadow:0 12px 32px #0006;opacity:0;visibility:hidden;transform:translateY(-6px) scale(.98);transform-origin:top;transition:opacity .18s ease,transform .18s ease,visibility 0s .18s}
+.dd.open .dd-list{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.dd-row{display:flex;align-items:center;border-radius:10px}
+.dd-row:hover,.dd-row.sel{background:var(--input)}
+.dd-item{flex:1;min-width:0;display:flex;align-items:center;gap:12px;background:none;color:var(--text);border:0;border-radius:10px;padding:11px 12px;font-size:1rem;text-align:left;font-family:ui-monospace,Menlo,Consolas,monospace;cursor:pointer}
+.dd-row.sel .dd-item{font-weight:700}
+.dd-x{background:none;border:0;color:var(--muted);font-size:20px;line-height:1;padding:8px 14px;border-radius:10px;cursor:pointer;flex:none}
+.dd-x:hover{color:var(--text)}
+.gal-empty{text-align:center;color:var(--muted);font-size:.85rem;padding:14px 0}
+@media (prefers-reduced-motion:reduce){.dd-list,.dd-chev{transition:none!important}}
 </style>
 </head>
 <body>
@@ -96,6 +117,15 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
     <div class="row"><input type="text" id="outHex" readonly><button class="ghost" data-copy="outHex">Copiar</button></div>
     <div class="row"><input type="text" id="outRgb" readonly><button class="ghost" data-copy="outRgb">Copiar</button></div>
   </div>
+    <div class="gal-h"><div class="sub">Colores guardados <span id="galCount"></span></div><button class="ghost" id="galAdd" type="button">+ Guardar actual</button></div>
+    <div class="dd" id="dd">
+      <button type="button" class="dd-btn" id="ddBtn" aria-haspopup="listbox" aria-expanded="false">
+        <span class="dd-sw"><i id="ddSwI"></i></span><span id="ddLabel">Sin colores guardados</span>
+        <svg class="dd-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="dd-list" id="gal" role="listbox"></div>
+    </div>
+
     <div class="hdr"><div class="sub">Previsualización del item</div><button class="ghost" id="bToggle" type="button" aria-expanded="true" aria-controls="itemBox">Ocultar</button></div>
     <div id="itemBox"><div class="inner">
     <div class="stage" id="stage" role="img" aria-label="Previsualización 3D del item"><div class="scene" id="scene"></div></div>
@@ -164,6 +194,7 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
     $('outHex').value=hexString();
     $('outRgb').value=rgbString();
     applyTint();
+    markGal();
   }
 
   hex.addEventListener('input',function(){
@@ -197,6 +228,81 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
       }catch(e){inp.select();try{document.execCommand('copy');done()}catch(e2){}}
     });
   });
+
+  // ---- Galería (selector) ----
+  var GK='galeria-colores',gal=[],galEl=$('gal'),ddEl=$('dd');
+  try{
+    var raw=localStorage.getItem(GK);
+    if(raw){var arr=JSON.parse(raw);if(Array.isArray(arr))gal=arr.filter(function(x){return typeof x==='string'&&parseHex(x)})}
+  }catch(e){}
+  function saveGal(){try{localStorage.setItem(GK,JSON.stringify(gal))}catch(e){}}
+  function setOpen(v){
+    ddEl.classList.toggle('open',v);
+    $('ddBtn').setAttribute('aria-expanded',v?'true':'false');
+  }
+  function rgbaOf(hx){var p=parseHex(hx),a=p.a===null?1:p.a;return 'rgba('+p.r+','+p.g+','+p.b+','+a+')'}
+  function markGal(){
+    if(!galEl)return;
+    var now=hexString(),has=gal.indexOf(now)>-1;
+    galEl.querySelectorAll('.dd-item').forEach(function(b){
+      var on=b.dataset.hex===now;
+      b.parentNode.classList.toggle('sel',on);
+      b.setAttribute('aria-selected',on?'true':'false');
+    });
+    $('ddSwI').style.background=has?rgbaOf(now):'transparent';
+    $('ddLabel').textContent=has?now:(gal.length?'Selecciona un color':'Sin colores guardados');
+  }
+  function drawGal(){
+    galEl.innerHTML='';
+    $('galCount').textContent=gal.length?'('+gal.length+')':'';
+    if(!gal.length){
+      var em=document.createElement('div');em.className='gal-empty';em.textContent='Aún no hay colores guardados';
+      galEl.appendChild(em);markGal();return;
+    }
+    gal.forEach(function(hx){
+      var row=document.createElement('div');row.className='dd-row';
+      var b=document.createElement('button');
+      b.type='button';b.className='dd-item';b.dataset.hex=hx;b.setAttribute('role','option');
+      var sw=document.createElement('span');sw.className='dd-sw';
+      var i=document.createElement('i');i.style.background=rgbaOf(hx);sw.appendChild(i);
+      var t=document.createElement('span');t.textContent=hx;
+      b.appendChild(sw);b.appendChild(t);
+      var x=document.createElement('button');
+      x.type='button';x.className='dd-x';x.textContent='\u00d7';x.dataset.del=hx;x.setAttribute('aria-label','Eliminar '+hx);
+      row.appendChild(b);row.appendChild(x);galEl.appendChild(row);
+    });
+    markGal();
+  }
+  $('ddBtn').addEventListener('click',function(e){
+    e.stopPropagation();
+    setOpen(!ddEl.classList.contains('open'));
+  });
+  document.addEventListener('click',function(e){if(!ddEl.contains(e.target))setOpen(false)});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')setOpen(false)});
+  galEl.addEventListener('click',function(e){
+    e.stopPropagation();
+    var d=e.target.closest('[data-del]');
+    if(d){
+      gal=gal.filter(function(h){return h!==d.dataset.del});
+      saveGal();drawGal();return;
+    }
+    var c=e.target.closest('.dd-item');
+    if(c){
+      var p=parseHex(c.dataset.hex);
+      st.r=p.r;st.g=p.g;st.b=p.b;st.a=p.a===null?1:p.a;
+      render();setOpen(false);
+    }
+  });
+  $('galAdd').addEventListener('click',function(){
+    var hx=hexString(),btn=$('galAdd');
+    if(gal.indexOf(hx)>-1){btn.textContent='Ya guardado'}
+    else{
+      gal.unshift(hx);if(gal.length>60)gal.length=60;
+      saveGal();drawGal();btn.textContent='Guardado';
+    }
+    setTimeout(function(){btn.textContent='+ Guardar actual'},1200);
+  });
+  drawGal();
 
   // ---- Previsualización del item ----
   var ITEM='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA70lEQVR42sWTvWoCQRSFP2UtAiooMQtbuWhnFbDJS/jUKfMAJo2d4vqz4ERGsBiLeOXecUwVyKnmzp6fu2dZ+G80AKblIMQPPhabhp4fcTIZZq9DAPZHz/vXOpmW4jQ1YX/0AEyKvkmcloMwKfqGI8hiMcAo78oxiGGv3boTG4PP1YGXzhO9dsuYjPKuEdbfZyrnrcHOndi5ExQmPbly5TzzZW0NFlsnjYe3cX4TSpJsBTBf1ppvS4wT9SvJ+jGaqc8lJpXzSdGvBlqgN3hklMUXumF9Ts13BtdyAsVPeqp9XeDtX4hRPndC6j4W/wkuowB8IqtyWmIAAAAASUVORK5CYII=';
@@ -353,6 +459,7 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
 
   function route(){
     var isPal=location.hash==='#paleta';
+    setOpen(false);
     $('viewConv').hidden=isPal;
     $('viewPal').hidden=!isPal;
     if(isPal)pick(hexOf([st.r,st.g,st.b]));
