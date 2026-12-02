@@ -55,7 +55,15 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
 .hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:22px}
 .hdr .sub{margin:0;text-align:left}
 .hdr button{padding:6px 12px}
-#itemBox{margin-top:10px}
+#itemBox{display:grid;grid-template-rows:1fr;margin-top:10px;transition:grid-template-rows .4s cubic-bezier(.4,0,.2,1),opacity .3s ease,margin-top .4s cubic-bezier(.4,0,.2,1)}
+#itemBox .inner{overflow:hidden;min-height:0;transition:visibility 0s}
+#itemBox.closed{grid-template-rows:0fr;opacity:0;margin-top:0}
+#itemBox.closed .inner{visibility:hidden;transition:visibility 0s .4s}
+@keyframes popIn{from{opacity:0;transform:scale(.9) translateY(10px)}60%{opacity:1}to{opacity:1;transform:none}}
+#viewPal:not([hidden]){animation:popIn .28s cubic-bezier(.2,.9,.3,1.25)}
+@keyframes popOut{0%{opacity:1;transform:none}30%{opacity:1;transform:scale(1.03)}100%{opacity:0;transform:scale(.88) translateY(12px)}}
+#viewPal.out{animation:popOut .24s cubic-bezier(.4,0,.6,1) forwards;pointer-events:none}
+@media (prefers-reduced-motion:reduce){#itemBox,#itemBox .inner,#viewPal{transition:none!important;animation:none!important}}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .btns button{flex:1 1 40%}
 .btns button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
@@ -89,7 +97,7 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
     <div class="row"><input type="text" id="outRgb" readonly><button class="ghost" data-copy="outRgb">Copiar</button></div>
   </div>
     <div class="hdr"><div class="sub">Previsualización del item</div><button class="ghost" id="bToggle" type="button" aria-expanded="true" aria-controls="itemBox">Ocultar</button></div>
-    <div id="itemBox">
+    <div id="itemBox"><div class="inner">
     <div class="stage" id="stage" role="img" aria-label="Previsualización 3D del item"><div class="scene" id="scene"></div></div>
     <div style="text-align:center;font-size:.75rem;color:var(--muted);margin-top:6px">Arrastra sobre el item para girarlo</div>
     <div class="btns">
@@ -99,7 +107,7 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
       <button class="ghost" id="bBg" type="button">Fondo de cuadros</button>
       <button class="ghost" id="bReset" type="button">Restablecer</button>
     </div>
-    </div>
+    </div></div>
   </section>
 
   <section id="viewPal" hidden>
@@ -192,7 +200,7 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
 
   // ---- Previsualización del item ----
   var ITEM='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA70lEQVR42sWTvWoCQRSFP2UtAiooMQtbuWhnFbDJS/jUKfMAJo2d4vqz4ERGsBiLeOXecUwVyKnmzp6fu2dZ+G80AKblIMQPPhabhp4fcTIZZq9DAPZHz/vXOpmW4jQ1YX/0AEyKvkmcloMwKfqGI8hiMcAo78oxiGGv3boTG4PP1YGXzhO9dsuYjPKuEdbfZyrnrcHOndi5ExQmPbly5TzzZW0NFlsnjYe3cX4TSpJsBTBf1ppvS4wT9SvJ+jGaqc8lJpXzSdGvBlqgN3hklMUXumF9Ts13BtdyAsVPeqp9XeDtX4hRPndC6j4W/wkuowB8IqtyWmIAAAAASUVORK5CYII=';
-  var scene=$('scene'),stage=$('stage'),rot={x:-10,y:25,z:0},auto=false,layers=[],tint=true,baseData=null,lastSrc='',tcv=document.createElement('canvas');
+  var scene=$('scene'),stage=$('stage'),rot={x:-10,y:25,z:0},auto=false,layers=[],tint=true,baseData=null,lastSrc='',resumeAuto=false,tcv=document.createElement('canvas');
   var N=12,SP=1;
   for(var li=0;li<N;li++){
     var im=document.createElement('img');
@@ -260,9 +268,9 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
   $('bReset').addEventListener('click',function(){rot={x:-10,y:25,z:0};setAuto(true);applyRot()});
   $('bTint').addEventListener('click',function(){tint=!tint;$('bTint').classList.toggle('on',tint);applyTint()});
   $('bToggle').addEventListener('click',function(){
-    var box=$('itemBox'),hide=!box.hidden;
-    box.hidden=hide;
-    if(hide)setAuto(false);
+    var box=$('itemBox'),hide=!box.classList.contains('closed');
+    box.classList.toggle('closed',hide);
+    if(hide){resumeAuto=auto;setAuto(false)}else if(resumeAuto)setAuto(true);
     $('bToggle').textContent=hide?'Mostrar':'Ocultar';
     $('bToggle').setAttribute('aria-expanded',hide?'false':'true');
   });
@@ -331,9 +339,14 @@ button.ghost{background:var(--input);color:var(--text);border:1px solid var(--bo
   });
   pHex.addEventListener('blur',function(){paint()});
   $('palUse').addEventListener('click',function(){
+    var v=$('viewPal');
+    if(v.classList.contains('out'))return;
     st.r=cur[0];st.g=cur[1];st.b=cur[2];st.a=1;
     render();
-    location.hash='convertidor';
+    var done=function(){v.classList.remove('out');location.hash='convertidor'};
+    if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches){done();return}
+    v.classList.add('out');
+    setTimeout(done,240);
   });
 
   $('palBack').addEventListener('click',function(){location.hash='convertidor'});
